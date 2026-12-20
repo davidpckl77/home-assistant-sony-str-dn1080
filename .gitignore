@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env*
+.DS_Store
+Thumbs.db
+tests/controls.html
+*.zip
+.storage/
+secrets.yaml
+configuration.yaml
+*.local.yaml
+*.log

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Remote and display · Sony STR-DN1080</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 33% 39%,#373e44,transparent 55%),linear-gradient(130deg,#222529 5%,#171a1e 63%,#111417);color:#f6f5f2;font:15px/1.45 'Segoe UI',sans-serif}
+.shell{max-width:1280px;margin:0 auto;padding:12px 18px 24px}
+aside,.status,nav{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+aside{max-width:1140px;margin:auto;justify-content:space-between;border-bottom:1px solid #fff2;padding:8px 0 12px}
+strong{font-size:14px;letter-spacing:.03em}
+small{color:#bac3cb;display:block}
+.status{flex-direction:column;align-items:flex-start;gap:3px}
+#last{color:#c6eeff;font-size:13px;max-width:260px}
+.lamps{display:flex;gap:10px;font:600 10px 'Segoe UI',sans-serif;letter-spacing:.4px;text-transform:uppercase;color:#c2c9ce}
+.lamp:before{content:'';display:inline-block;margin-right:5px;border-radius:50%;width:6px;height:6px;background:#64676c;vertical-align:2px}
+.lit:before{background:#78e5bc;box-shadow:0 0 6px #5cf6cc66}
+button{cursor:pointer;background:#ffffff0d;border:1px solid #ffffff30;color:#ecf0f2;font:600 13px 'Segoe UI',sans-serif;padding:9px 12px;border-radius:8px}
+button:hover{background:#ffffff1c}#reset{background:none;border:none;color:#afbbc1}
+@media(max-width:930px){.status{display:none}}
+@media(max-width:680px){.shell{padding:0 4px 20px}aside{justify-content:center;text-align:center}nav{display:none}}
+</style></head>
+<body>
+<div class="shell">
+<aside>
+<div><strong>Sony STR-DN1080 &nbsp;·&nbsp; Offline preview</strong><small>Simulated controls. No commands reach your equipment.</small></div>
+<div class="status"><div class="lamps"><span class="lamp">Amp</span><span class="lamp">TV 1</span><span class="lamp">TV 2</span><span class="lamp">LED 1</span><span class="lamp">LED 2</span></div><div id="last" aria-live="polite"></div></div>
+<nav><button data-shortcut="eq">Equalizer</button><button data-shortcut="levels">Speaker levels</button><button id="reset">Reset</button></nav>
+</aside>
+<sony-dn1080-remote></sony-dn1080-remote>
+</div>
+<script>
+@CARD@
+</script>
+<script>
+(function demo(){
+  const card=document.querySelector('sony-dn1080-remote');
+  const cfg={entity:'media_player.demo_receiver',jukebox:'media_player.demo_music',eq_host:'192.0.2.45',
+    tvs:['media_player.demo_screen_one','media_player.demo_screen_two'],lights:['light.demo_one','light.demo_two']};
+  const parts=[cfg.entity,...cfg.tvs,...cfg.lights];
+  const targets=['frontBassLevel','frontTrebleLevel','surroundBassLevel','surroundTrebleLevel','frontLLevel','frontRLevel','surroundLLevel','surroundRLevel'];
+  let states={},direct='off',optimizer='normal',previous,track=1;
+  const calls=[];
+  function set(id, state, changes={}){
+    states[id]={entity_id:id,state,attributes:{...states[id]?.attributes,...changes}};
+  }
+  function reset(){
+    direct='off';optimizer='normal';track=1;previous=null;
+    set(cfg.entity,'on',{source_list:['SOURCE','BD/DVD','GAME','SAT/CATV','VIDEO 1','VIDEO 2','TV','SA-CD/CD','Bluetooth Audio'],sound_mode_list:['2ch Stereo','Multi Ch Stereo','Direct','A.F.D.','Dolby Surround','Neural:X','Front Surround','Audio Enhancer'],source:'SAT/CATV',sound_mode:'Multi Ch Stereo',volume_level:1/55,is_volume_muted:false});
+    parts.slice(1).forEach(id=>set(id,'off'));
+    set(cfg.jukebox,'idle',{supported_features:7796287});
+    targets.forEach((target,i)=>set('number.sony_'+i,String([2,0,-1,10,0,1.5,-0.5,0][i]),{sony_target:target,sony_host:cfg.eq_host,step:i<4?1:.5,min:-10,max:10}));
+    render('Try any key');
+  }
+  function render(note){
+    targets.forEach((_,i)=>{
+      const id='number.sony_'+i;
+      if(!states[id])return;
+      set(id,states[id].state,{sony_pure_direct:direct,sony_optimizer:optimizer,sony_power:states[cfg.entity].state==='on'?'active':'standby'});
+    });
+    card.hass={states,callService};
+    document.querySelector('#last').textContent=note;
+    parts.forEach((id,i)=>document.querySelectorAll('.lamp')[i].classList.toggle('lit',states[id].state==='on'));
+  }
+  async function callService(domain,service,data,{entity_id:id}){
+    const old=states[id],a=old.attributes;
+    calls.push([domain,service,id,data]);
+    let note='Settings refreshed';
+    if(service==='turn_on'||service==='turn_off'){
+      const s=service.slice(5);
+      set(id,s);
+      note=parts.every(x=>states[x].state==='on')?'All five devices on':`Receiver ${s}`;
+    }else if(service==='select_source'){
+      set(id,'on',{source:data.source});note=data.source;
+    }else if(service==='select_sound_mode'){
+      set(id,'on',{sound_mode:data.sound_mode});note=data.sound_mode;
+    }else if(service==='volume_mute'){
+      set(id,'on',data);note=data.is_volume_muted?'Muted':'Sound restored';
+    }else if(service==='volume_up'||service==='volume_down'){
+      const v=Math.round(a.volume_level*55)+(service==='volume_up'?1:-1);
+      set(id,'on',{volume_level:v/55});note=`Volume ${v} / 55`;
+    }else if(service==='set_sound_setting'){
+      if(data.name==='optimizer')optimizer=data.value;
+      if(data.name==='pureDirect')direct=data.value;
+      if(data.name==='sceneSelection'){
+        if(data.value==='off'){if(previous)set(id,'on',previous);previous=null;}
+        else{
+          previous={...a};
+          const examples={movie:{source:'BD/DVD',sound_mode:'Dolby Surround'},music:{source:'SA-CD/CD',sound_mode:'2ch Stereo'},night:{volume_level:11/55},party:{volume_level:27/55,sound_mode:'Multi Ch Stereo'}};
+          set(id,'on',examples[data.value]);
+        }
+        note='Example preset · '+data.value;
+      }else note=(data.name==='optimizer'?'Optimizer':'Pure Direct')+' · '+data.value;
+    }else if(service==='set_value'){
+      set(id,String(data.value));note='Level adjusted · '+data.value+' dB';
+    }else if(id===cfg.jukebox){
+      if(service==='media_next_track')track++;
+      if(service==='media_previous_track')track=Math.max(1,track-1);
+      const s=service==='media_stop'?'idle':service==='media_play_pause'&&old.state==='playing'?'paused':'playing';
+      set(id,s);
+      note=`Jukebox · Track ${track} · ${s}`;
+    }else if(service!=='update_entity')throw Error('Unrecognized command');
+    render(note);
+  }
+  card.setConfig(cfg);reset();
+  document.querySelector('#reset').onclick=()=>{card.cancelCursor();card.displayPage=0;card.brightness=0;card.shadowRoot.querySelector('.phosphor').style.opacity=1;reset();};
+  document.querySelectorAll('[data-shortcut]').forEach(b=>b.onclick=()=>card.openPanel(b.dataset.shortcut));
+  //TEST_HOOK
+})();
+</script>
+</body></html>

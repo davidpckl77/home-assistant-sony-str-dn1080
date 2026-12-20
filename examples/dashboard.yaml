@@ -1,0 +1,9 @@
+# Use the raw configuration editor on a new, empty dashboard.
+views:
+  - title: Sony Remote
+    path: remote
+    icon: mdi:remote
+    type: panel
+    cards:
+      - type: custom:sony-dn1080-remote
+        entity: media_player.example_receiver

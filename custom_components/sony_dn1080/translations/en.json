@@ -1,0 +1,27 @@
+{
+  "title": "Sony STR-DN1080 EQ",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect your STR-DN1080",
+        "description": "Enter the receiver’s private IPv4 address. Setup only reads its identity and settings. Keep Sony Songpal for power, inputs and volume.",
+        "data": {"host": "Receiver IP address"}
+      },
+      "reconfigure": {
+        "title": "Update the receiver address",
+        "description": "Enter the new private IPv4 address of the same receiver.",
+        "data": {"host": "Receiver IP address"}
+      }
+    },
+    "error": {
+      "invalid_host": "Use a private IPv4 address without a port or URL.",
+      "cannot_connect": "Could not reach the receiver. Check its address and network connection.",
+      "wrong_receiver": "The device did not identify itself as a Sony STR-DN1080."
+    },
+    "abort": {
+      "already_configured": "This receiver or address is already configured.",
+      "unique_id_mismatch": "The receiver at this address is different from the original device.",
+      "reconfigure_successful": "Receiver address updated."
+    }
+  }
+}

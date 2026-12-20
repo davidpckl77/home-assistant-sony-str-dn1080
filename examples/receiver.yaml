@@ -1,0 +1,3 @@
+# Paste in a Manual card. Replace the example with your Sony Songpal entity.
+type: custom:sony-dn1080-remote
+entity: media_player.example_receiver

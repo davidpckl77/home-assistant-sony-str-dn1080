@@ -1,0 +1,12 @@
+{
+  "domain": "sony_dn1080",
+  "name": "Sony STR-DN1080 EQ",
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://github.com/davidpckl77/home-assistant-sony-str-dn1080#optional-eq-and-speaker-levels",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/davidpckl77/home-assistant-sony-str-dn1080/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}
