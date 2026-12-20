@@ -8,10 +8,11 @@ from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_HOST
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from . import COMMUNICATION_ERRORS, DOMAIN, NAME
+from . import COMMUNICATION_ERRORS, DASHBOARD_ID, DOMAIN, NAME
 from .audio import SonyAudio, WrongReceiver, private_host
 
-SCHEMA = probatio.Schema({probatio.Required(CONF_HOST): str})
+USER_SCHEMA = probatio.Schema({probatio.Optional(CONF_HOST): str})
+RECONFIGURE_SCHEMA = probatio.Schema({probatio.Required(CONF_HOST): str})
 
 
 class SonyFlow(ConfigFlow, domain=DOMAIN):
@@ -22,11 +23,19 @@ class SonyFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        """A blank address installs just the dashboard module."""
+        if user_input is not None and not user_input.get(CONF_HOST, "").strip():
+            await self.async_set_unique_id(DASHBOARD_ID)
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(title=f"{NAME} (card only)", data={})
         return await self._form("user", user_input)
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        """Never turn a card-only entry into a different device identity."""
+        if self._get_reconfigure_entry().unique_id == DASHBOARD_ID:
+            return self.async_abort(reason="dashboard_only")
         return await self._form("reconfigure", user_input)
 
     async def _form(self, step: str, user_input: dict | None) -> ConfigFlowResult:
@@ -34,7 +43,7 @@ class SonyFlow(ConfigFlow, domain=DOMAIN):
         errors = {}
         if user_input is not None:
             try:
-                host = private_host(user_input[CONF_HOST])
+                host = private_host(user_input.get(CONF_HOST, ""))
                 client = SonyAudio(async_get_clientsession(self.hass), host)
                 identifier = await client.identify()
             except ValueError:
@@ -48,14 +57,16 @@ class SonyFlow(ConfigFlow, domain=DOMAIN):
                 data = {CONF_HOST: host}
                 if entry is not None:
                     self._abort_if_unique_id_mismatch()
+                    self._async_abort_entries_match(data)
                     return self.async_update_reload_and_abort(entry, data_updates=data)
                 self._abort_if_unique_id_configured()
                 self._async_abort_entries_match(data)
-                return self.async_create_entry(title=NAME, data=data)
+                return self.async_create_entry(title=f"{NAME} (EQ)", data=data)
         return self.async_show_form(
             step_id=step,
             data_schema=self.add_suggested_values_to_schema(
-                SCHEMA, user_input or (entry.data if entry else {})
+                RECONFIGURE_SCHEMA if entry else USER_SCHEMA,
+                user_input or (entry.data if entry else {}),
             ),
             errors=errors,
         )

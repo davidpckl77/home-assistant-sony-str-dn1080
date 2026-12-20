@@ -1,7 +1,7 @@
 # Manual card with optional features. Replace each example or remove that option.
 type: custom:sony-dn1080-remote
 entity: media_player.example_receiver
-# Set to the same receiver's private IPv4 address after installing the EQ integration.
+# Set to the same receiver's private IPv4 address after adding an EQ entry.
 # eq_host: "REPLACE_WITH_RECEIVER_IP"
 jukebox: media_player.example_music
 # ALL ON will turn on the receiver and every listed TV and light.

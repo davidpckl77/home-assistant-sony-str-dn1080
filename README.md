@@ -1,53 +1,84 @@
-# Sony STR-DN1080 remote for Home Assistant
+# Sony STR-DN1080 Remote for Home Assistant
 
-Control a Sony STR-DN1080 from a Home Assistant dashboard. The handset sits beside a live dot-matrix display on wide screens. On a phone, the display moves above the handset.
+Control your STR-DN1080 from a dashboard handset with a live front-panel display. The card works with Sony Songpal and can add eight optional equalizer and speaker-level controls.
 
-![Illustration of the STR-DN1080 front panel and matching remote, both showing BD/DVD](docs/front-panel.svg)
+<!-- ha-marketplace:exclude-start -->
+| 1. Install from Marketplace | 2. Set up the integration |
+| --- | --- |
+| [![Open Sony in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=davidpckl77&repository=home-assistant-sony-str-dn1080&category=integration) | [![Add Sony STR-DN1080 Remote to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=sony_dn1080) |
 
-[Download ZIP](https://github.com/davidpckl77/home-assistant-sony-str-dn1080/archive/refs/heads/main.zip) · [Install the card](#install-the-card) · [Add EQ and speaker levels](#optional-eq-and-speaker-levels) · [Troubleshooting](#troubleshooting)
+**[2.0.1 prerelease](https://github.com/davidpckl77/home-assistant-sony-str-dn1080/releases/tag/2.0.1)** · Home Assistant 2026.11.0 or newer · [Offline demo](#try-it-offline) · [Manual installation](#manual-installation) · [Release notes](CHANGELOG.md)
 
-**Try it offline first.** Extract the ZIP and open [Remote-preview.html](Remote-preview.html) in a browser. Try **AMP MENU**, choose a different input, or press **DISPLAY MODE** on the receiver. The preview uses simulated devices and blocks network requests. Its preset values are examples.
+The first button opens the repository for review. Select **Install** in your own Home Assistant. Use the second button after installation if setup doesn’t open automatically. If your browser asks for your Home Assistant address, enter the URL you normally use to open it.
+<!-- ha-marketplace:exclude-end -->
 
-## What you need
+![Illustration of the Sony receiver and remote showing BD/DVD](docs/front-panel.svg)
 
-- A Sony STR-DN1080 accessible from Home Assistant on your local network.
-- The built-in [Sony Songpal integration](https://www.home-assistant.io/integrations/songpal/) and its receiver `media_player` entity.
-- Access to your Home Assistant configuration folder and dashboard settings.
+**Existing users** should follow [Upgrade from v1](#upgrade-from-v1) before replacing anything. **The installed Sony card controls real equipment.** Keep playback stopped and confirm the receiver is at a safe volume before issuing a command.
 
-The card works on its own with Songpal. The optional custom integration adds eight EQ and speaker-level controls. This project was tested with a STR-DN1080 and Home Assistant Core **2026.12.2**. The companion uses Core’s `probatio` config-flow API. Compatibility with earlier versions and other receivers is unverified.
+## Try it offline
 
-## Install the card
+Download the [source archive](https://github.com/davidpckl77/home-assistant-sony-str-dn1080/archive/refs/tags/2.0.1.zip), extract it and open [Remote-preview.html](Remote-preview.html) in a browser. Try **AMP MENU** or **DISPLAY MODE**. The demo uses simulated devices and blocks network connections.
 
-### 1. Find the receiver
+## Install with Marketplace
 
-Open **Settings → Devices & services**. Configure **Sony Songpal** if discovered, or choose **Add integration → Sony Songpal**. Open the receiver device and copy its media player entity ID. If you have several entries for the same receiver, use the one supplied by Sony Songpal. A Cast player can lack the input and sound-field controls.
-
-### 2. Install one JavaScript file
-
-1. Extract the [download](https://github.com/davidpckl77/home-assistant-sony-str-dn1080/archive/refs/heads/main.zip). Copy [www/sony-dn1080-remote-1.1.0.js](www/sony-dn1080-remote-1.1.0.js) into the `www` folder beside `configuration.yaml`. On Home Assistant OS, the resulting file is `/config/www/sony-dn1080-remote-1.1.0.js`.
-2. If you created `www` for the first time, restart Home Assistant once so it serves the folder. An existing `www` folder needs no restart for a card update. If installing the EQ companion too, copy its files before that restart.
-3. In **Settings → Dashboards → ⋮ → Resources**, select **Add resource**. Enable Advanced mode in your profile if Resources is hidden. Choose **JavaScript module** and paste the following URL.
+1. In **Settings → Devices & services → Add integration**, set up [Sony Songpal](https://www.home-assistant.io/integrations/songpal/) for your receiver. Choose the Sony Songpal player if a Cast player also appears. In the **Entities** tab, open that media player and copy its entity ID.
+2. Open **Settings → Marketplace**. Review the community software notice. Adding a custom repository requires [connecting GitHub](https://www.home-assistant.io/integrations/marketplace/#connecting-github). This prerelease is distributed by link.
+3. Use the Marketplace button above or select **Add from link**, paste the URL below and choose **Integration** if asked. The integration includes the dashboard card.
 
    ```text
-   /local/sony-dn1080-remote-1.1.0.js
+   https://github.com/davidpckl77/home-assistant-sony-str-dn1080
    ```
 
-4. Save and refresh the browser. For a YAML-managed resource list, follow [Home Assistant’s resource guide](https://contributors.home-assistant.io/frontend/custom-ui/resources/). Register the module only once.
+4. On the repository page, use **⋮ → Install another version** to select **2.0.1** if the normal install dialog doesn’t offer it. Enable **Include pre-releases** if you want future test updates. Review the version and select **Install**. If this version is missing, use [manual installation](#manual-installation).
+5. Follow any restart prompt. If setup opens automatically, continue there. Otherwise use the second button above or the steps below. The card registers itself when the integration loads. Skip manual JavaScript resource registration.
 
-Keep private configuration out of `www`. Home Assistant serves those files without authentication. The card reads your entity IDs from the dashboard configuration.
+## Set up the integration
 
-### 3. Add the remote
+Open **Settings → Devices & services → Add integration → Sony STR-DN1080 Remote**. You can also [open setup in Home Assistant](https://my.home-assistant.io/redirect/config_flow_start/?domain=sony_dn1080). Choose one option.
 
-Open an editable dashboard, choose **Edit → Add card → Manual**, and paste this [minimal card](examples/receiver.yaml). Replace `media_player.example_receiver` with the Songpal entity ID from step 1.
+| Receiver IP address | Result |
+| --- | --- |
+| Leave it blank | Loads the card only. Use your existing Sony Songpal entity. |
+| Enter the receiver’s private IPv4 address | Loads the card and checks the receiver model and identity before exposing EQ and speaker controls. Enter just the IP, without a protocol or port. |
+
+If you set up the card alone, you can add EQ later via **Add entry** with the receiver address. Keep at least one working entry enabled. **Reload the browser** after setup so Home Assistant loads the new card.
+
+## Add the remote to a dashboard
+
+On a dashboard you can edit, choose **Edit dashboard → Add card → Manual** and paste this [minimal example](examples/receiver.yaml). Replace the example entity ID with your receiver’s Songpal ID.
 
 ```yaml
 type: custom:sony-dn1080-remote
 entity: media_player.example_receiver
 ```
 
-For a full-width view, create a **new empty dashboard**, open its raw configuration editor, paste [examples/dashboard.yaml](examples/dashboard.yaml), replace the entity ID, and save. The panel view gives the receiver and handset room to sit side by side. Keep your existing dashboards intact.
+With an EQ entry, add `eq_host` using the **same receiver’s IP address**. The Songpal entity and EQ host are independent targets. Check both before adjusting any settings.
 
-**Check the setup before operating it.** With the receiver on, compare the selected input, sound field and volume with the hardware. Opening the dashboard and browsing AMP MENU send no device commands. If the volume scale differs, check the entity before using the volume keys.
+```yaml
+type: custom:sony-dn1080-remote
+entity: media_player.example_receiver
+eq_host: "REPLACE_WITH_RECEIVER_IP"
+```
+
+For a full-width view, create a **new empty dashboard**, open its raw configuration editor, paste [examples/dashboard.yaml](examples/dashboard.yaml), change the example entity ID, add `eq_host` under `entity` if needed, and save. The card adapts to the available width.
+
+### Check the installation
+
+Confirm that the remote and display both appear. With playback stopped and the receiver already on at a safe volume, compare the input, sound field and volume with the hardware. Press **DISPLAY MODE** to cycle the readout. Open **AMP MENU**, then go back without selecting a new value. Opening the dashboard and navigating AMP MENU send no receiver commands. Allow up to 15 seconds for the eight numbers to update. For a changed IP, reconfigure the same integration entry and update the card’s `eq_host`.
+
+## Upgrade from v1
+
+The same steps apply if you tested the standalone 2.0.0 script. The [v1 files](https://github.com/davidpckl77/home-assistant-sony-str-dn1080/tree/9f64421718c952f02855be74f8a8c79ab635e05e) remain available.
+
+1. Keep a copy of your previous dashboard configuration, resource URL, JavaScript file and any `custom_components/sony_dn1080` folder. Record your working receiver entity ID and EQ host.
+2. Install v2 through Marketplace or use the manual method below. If Marketplace reports an existing unmanaged directory, move your backed-up v1 folder **outside** `custom_components` before retrying. Keep the existing EQ config entry. V2 recognizes its domain, hardware identifier and number IDs.
+3. After installation, remove the **old Sony JavaScript resource registration** from **Settings → Dashboards → ⋮ → Resources** or from the YAML resource list you manage. Typical older paths include `/local/sony-dn1080-remote-1.1.0.js` and `/local/sony-dn1080-remote-2.0.0.js`. Keep the old file for rollback. Loading two versions under the same card name can leave the first one active.
+4. Restart Core if replacing loaded Python code or if prompted. If you already have a working EQ entry, it loads the card. Otherwise, add an entry as shown above. Refresh the browser. Keep your existing `custom:sony-dn1080-remote` card and its settings.
+
+### Manual installation
+
+Download [Sony-STR-DN1080-2.0.1-manual.zip](https://github.com/davidpckl77/home-assistant-sony-str-dn1080/releases/download/2.0.1/Sony-STR-DN1080-2.0.1-manual.zip) from the release. Extract it locally and copy only `custom_components/sony_dn1080` to the same path under your Home Assistant configuration folder. The files should include `/config/custom_components/sony_dn1080/manifest.json` and `/config/custom_components/sony_dn1080/www/sony-dn1080-remote.js`. Check the configuration under **Tools → YAML → Check configuration** and restart Home Assistant Core at a convenient time. Complete [setup](#set-up-the-integration). No changes to `configuration.yaml` or extra resources are required.
 
 ## Using the remote
 
@@ -58,8 +89,8 @@ For a full-width view, create a **new empty dashboard**, open its raw configurat
 | AMP MENU | Opens Sound field, Equalizer, Speaker levels, Sound options and Receiver status. Use the back button inside a section to return. |
 | Direction pad | Left and right preview inputs. Up and down preview sound fields. Center applies the choice. Back cancels. The front panel keeps showing the applied state. |
 | 2CH / MULTI | Alternates between 2ch Stereo and Multi Ch Stereo. More modes are in AMP MENU → Sound field. |
-| EQ and LEVEL | Open front and surround adjustments when the optional companion is configured. |
-| OPTIONS | Sound Optimizer, Pure Direct and preset Undo. The companion supplies status for the sound options. |
+| EQ and LEVEL | Open front and surround adjustments when the integration has an EQ entry and the card has an `eq_host`. |
+| OPTIONS | Sound Optimizer, Pure Direct and preset Undo. The EQ entry supplies status for the sound options. |
 | DISPLAY on the handset | Shows reported receiver and player status. |
 | DISPLAY MODE and DIMMER on the panel | Cycle input, sound field and volume, or change the display brightness locally in this browser. The illustrated knobs and ports are decorative. |
 
@@ -67,31 +98,18 @@ For a full-width view, create a **new empty dashboard**, open its raw configurat
 
 ### What the display reports
 
-Home Assistant supplies the readings. The display uses [Sony’s abbreviated field names](https://helpguide.sony.net/ha/strdn108/v1/en/contents/TP0001273218.html) and a larger text area inspired by the [front panel](https://helpguide.sony.net/ha/strdn108/v1/en/contents/TP0001221296.html). EQ reflects nonzero reported tone settings with Pure Direct off. S.OPT and PURE DIRECT use the companion’s status. Dolby Surround and Neural:X indicate the selected field, which may differ from the incoming codec. The card cannot mirror the physical display pixel for pixel or confirm HDMI routing, speaker outputs or the audio stream format.
+Home Assistant supplies the readings. The display uses [Sony’s abbreviated field names](https://helpguide.sony.net/ha/strdn108/v1/en/contents/TP0001273218.html) and a larger text area inspired by the [front panel](https://helpguide.sony.net/ha/strdn108/v1/en/contents/TP0001221296.html). EQ reflects nonzero reported tone settings with Pure Direct off. S.OPT and PURE DIRECT use the EQ entry’s status. Dolby Surround and Neural:X indicate the selected field, which may differ from the incoming codec. The card cannot mirror the physical display pixel for pixel or confirm HDMI routing, speaker outputs or the audio stream format.
 
 ## Optional EQ and speaker levels
-
-1. Copy the entire [custom_components/sony_dn1080](custom_components/sony_dn1080) directory into your Home Assistant configuration folder under `custom_components`. Verify that `/config/custom_components/sony_dn1080/manifest.json` and `translations/en.json` are present under the same integration folder.
-2. Check the configuration in **Settings → Tools → YAML** and restart Home Assistant Core when convenient. A restart temporarily interrupts automations. No YAML integration entry is required.
-3. With the receiver on, go to **Settings → Devices & services → Add integration → Sony STR-DN1080 EQ**. Enter the private IPv4 address of the receiver, without a URL or port. Setup checks the model and identity.
-4. Add `eq_host` to the existing Manual card configuration. Replace the placeholder with the **same receiver’s address**. The card uses this value to find the companion entities.
-
-   ```yaml
-   type: custom:sony-dn1080-remote
-   entity: media_player.example_receiver
-   eq_host: "REPLACE_WITH_RECEIVER_IP"
-   ```
-
-5. Save and allow up to 15 seconds for readings. A reserved DHCP address helps keep the configuration stable. If the address changes, reconfigure the integration and update `eq_host`.
 
 | Controls | Increment |
 | --- | --- |
 | Front and surround bass and treble | 1 dB |
 | Front left, front right, surround left and surround right trims | 0.5 dB |
 
-The companion polls locally every 15 seconds. It checks the receiver identity, power, available channels, allowed range and increment before an adjustment. It sends one write and reads the value back. If verification fails, check the receiver before trying again. A setting can persist after uninstall. [Pure Direct bypasses EQ and Sound Optimizer](https://helpguide.sony.net/ha/strdn108/v1/en/contents/TP0001221279.html).
+An EQ entry polls locally every 15 seconds. Active polls confirm that the address still belongs to the selected receiver. It checks the receiver identity, power, available channels, allowed range and increment before an adjustment. It sends one write and reads the value back. If verification fails, check the receiver before trying again. A setting can persist after uninstall. [Pure Direct bypasses EQ and Sound Optimizer](https://helpguide.sony.net/ha/strdn108/v1/en/contents/TP0001221279.html).
 
-The companion uses local HTTP on TCP port 10000. Use it on a trusted network. The receiver address is visible in the number entities’ `sony_host` attributes. Redact addresses, identifiers, and logs containing credentials before filing a public issue.
+An EQ entry uses local HTTP on TCP port 10000. Use it on a trusted network. The receiver address is visible in the number entities’ `sony_host` attributes. Redact addresses, identifiers, and logs containing credentials before filing a public issue.
 
 ## Optional room and playback controls
 
@@ -109,29 +127,22 @@ See [examples/room.yaml](examples/room.yaml). Omit any options you do not need.
 
 | Symptom | Check |
 | --- | --- |
-| Custom element does not exist | Open the resource URL on your Home Assistant host. Expect JavaScript. Check the filename, module type, and duplicate resources, then reload the page. |
-| Receiver says OFFLINE | Confirm the Songpal entity ID and its availability. Check that Home Assistant can reach the receiver. |
+| Custom element does not exist | Verify at least one **Sony STR-DN1080 Remote** entry loaded successfully. Refresh the page. In a manual installation, check the nested `www` directory. |
+| Old display or menu | Remove any duplicate v1 resource registration and fully reload the browser or reset the Companion app frontend cache. |
+| Receiver says OFFLINE | Check the Songpal entity ID, the receiver’s availability, and Home Assistant’s connection. |
 | Power-on fails in standby | Check network standby and quick startup on the receiver. See [Sony Songpal setup notes](https://www.home-assistant.io/integrations/songpal/). |
-| Some inputs or modes are disabled | The card matches the default Songpal names. Renamed inputs, the source and the audio format can affect availability. |
-| EQ is greyed out | Check the companion, receiver power, Pure Direct, the address in `eq_host`, and the availability of the eight number entities. |
-| The receiver appears above the handset | The layout stacks when the card is 740 pixels wide or narrower. Use the full-width panel example for side-by-side placement. |
+| Some inputs or modes are disabled | The card matches the default Songpal names. Renamed inputs, the source, and the audio format can affect availability. |
+| EQ controls are disabled | Confirm that the EQ entry and card use the same IP. Check receiver power, Pure Direct and the eight number entities. Ambiguous targets and invalid readings disable the affected controls. |
+| The receiver is above the remote | The layout stacks when the card is 740 pixels wide or narrower. Use the panel example for side-by-side placement. |
 
-## Update or remove
+## Updates, removal and rollback
 
-Keep the working file and URL until the new card is verified. For an update, copy the new versioned file, edit the existing resource URL and refresh. To roll back, restore the previous resource URL and refresh. Companion code updates require a Core restart.
+Use **Settings → Updates** for Marketplace updates. Follow restart prompts and refresh the browser. Uninstalling or disabling the last working entry removes the card module on the next page load. Before removing the integration, check all dashboards and automations that use it.
 
-To remove the card, remove its dashboard cards first, then its resource and JavaScript file. To remove the optional companion, remove the integration entry, remove its `sony_dn1080` directory and restart Core. Leave Songpal installed if other controls depend on it.
+To roll back to a manual v1 installation, keep a backup of v2 and your configuration, restore the previous integration folder and original resource registration, restart Core and reload the page. A card-only v2 entry did not exist in v1. Remove that entry before downgrading, keeping receiver EQ entries. Removing software cannot restore audio settings changed on the receiver.
 
-## Offline tests
+See the [test guide](docs/TESTING.md) for offline checks. This is an independent community project. Sony and Home Assistant are trademarks of their respective owners.
 
-Run these from the repository root with Python 3.12 or later and Node.js.
+## License
 
-```sh
-node --check www/sony-dn1080-remote-1.1.0.js
-python -m unittest discover -s tests -v
-python tests/build_preview.py
-```
-
-Open the generated `tests/controls.html` in a browser. The simulated test suite ends with **COMPLETE**. The interactive [offline preview](Remote-preview.html) uses the same card source. Neither page needs a receiver or a Home Assistant token.
-
-This is an independent community project. Sony and Home Assistant are trademarks of their respective owners.
+[MIT License](LICENSE) · Copyright © 2026 davidpckl77.

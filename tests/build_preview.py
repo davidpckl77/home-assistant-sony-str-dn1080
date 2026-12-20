@@ -3,7 +3,7 @@ from pathlib import Path
 
 tests = Path(__file__).resolve().parent
 root = tests.parent
-source = (root / "www/sony-dn1080-remote-1.1.0.js").read_text(encoding="utf-8")
+source = (root / "custom_components/sony_dn1080/www/sony-dn1080-remote.js").read_text(encoding="utf-8")
 template = (tests / "preview-template.html").read_text(encoding="utf-8")
 checks = (tests / "controls.js").read_text(encoding="utf-8")
 assert template.count("@CARD@") == template.count("//TEST_HOOK") == 1

@@ -1,0 +1,95 @@
+name: Validate Sony remote
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  distribution:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Build and verify a clean package
+        run: |
+          python -B tests/build_preview.py
+          node --check custom_components/sony_dn1080/www/sony-dn1080-remote.js
+          node --check tests/controls.js
+          python -B -m unittest discover -s tests -v
+          git diff --exit-code -- Remote-preview.html custom_components
+          python -B tools/package.py
+      - name: Exercise the offline browser suite
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.57.0
+          node <<'JS'
+          const {chromium} = require("playwright");
+          const {pathToFileURL} = require("node:url");
+          (async()=>{
+            const browser = await chromium.launch({channel: "chrome"});
+            try {
+              const page = await browser.newPage({offline: true});
+              const errors = [];
+              page.on("pageerror", err => errors.push(err.message));
+              await page.goto(pathToFileURL("tests/controls.html").href);
+              await page.waitForFunction(() => /COMPLETE|FAILED /.test(document.body.innerText));
+              const report = await page.locator("body").innerText();
+              const count = (report.match(/^PASS /gm) || []).length;
+              console.log(report);
+              if (errors.length || /(^|\n)FAIL/.test(report) || count < 112) {
+                throw Error("Incomplete browser tests or unexpected errors: " + errors.join(", "));
+              }
+            } finally {
+              await browser.close();
+            }
+          })().catch(error => { console.error(error); process.exitCode = 1; });
+          JS
+
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ["2026.11.0", "2026.12.2"]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Test the integration and Marketplace with simulated hardware
+        run: |
+          for script in marketplace_check core_smoke
+          do
+            docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+              --mount "type=bind,source=$PWD,target=/project,readonly" --entrypoint python \
+              ghcr.io/home-assistant/home-assistant:${{ matrix.version }} -B "/project/tests/$script.py"
+          done
+
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: home-assistant/actions/hassfest@master
+
+  marketplace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: hacs/action@main
+        with:
+          category: integration

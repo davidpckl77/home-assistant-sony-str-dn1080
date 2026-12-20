@@ -1,10 +1,10 @@
 {
-  "title": "Sony STR-DN1080 EQ",
+  "title": "Sony STR-DN1080 Remote",
   "config": {
     "step": {
       "user": {
-        "title": "Connect your STR-DN1080",
-        "description": "Enter the receiver’s private IPv4 address. Setup only reads its identity and settings. Keep Sony Songpal for power, inputs and volume.",
+        "title": "Set up the Sony remote",
+        "description": "Leave the address blank for the dashboard card alone. Enter the receiver’s private IPv4 address to include EQ and speaker levels. Both options use Sony Songpal for power, inputs and volume. After setup, reload the browser and add the remote card to your dashboard.",
         "data": {"host": "Receiver IP address"}
       },
       "reconfigure": {
@@ -19,7 +19,8 @@
       "wrong_receiver": "The device did not identify itself as a Sony STR-DN1080."
     },
     "abort": {
-      "already_configured": "This receiver or address is already configured.",
+      "already_configured": "This card-only entry, receiver or address is already configured.",
+      "dashboard_only": "This entry loads the remote card only. To add EQ and speaker levels, choose Add entry and enter the receiver’s IP address.",
       "unique_id_mismatch": "The receiver at this address is different from the original device.",
       "reconfigure_successful": "Receiver address updated."
     }

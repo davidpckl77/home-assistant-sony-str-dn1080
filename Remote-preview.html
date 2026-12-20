@@ -25,14 +25,14 @@ button:hover{background:#ffffff1c}#reset{background:none;border:none;color:#afbb
 <body>
 <div class="shell">
 <aside>
-<div><strong>Sony STR-DN1080 &nbsp;·&nbsp; Offline preview</strong><small>Simulated controls. No commands reach your equipment.</small></div>
+<div><strong>Sony STR-DN1080 &nbsp;·&nbsp; v2.0.1 offline preview</strong><small>Simulated controls. No commands reach your equipment.</small></div>
 <div class="status"><div class="lamps"><span class="lamp">Amp</span><span class="lamp">TV 1</span><span class="lamp">TV 2</span><span class="lamp">LED 1</span><span class="lamp">LED 2</span></div><div id="last" aria-live="polite"></div></div>
 <nav><button data-shortcut="eq">Equalizer</button><button data-shortcut="levels">Speaker levels</button><button id="reset">Reset</button></nav>
 </aside>
 <sony-dn1080-remote></sony-dn1080-remote>
 </div>
 <script>
-// Sony STR-DN1080 • Home Assistant Lovelace card • 1.1.0
+// Sony STR-DN1080 • Home Assistant Lovelace card • 2.0.1
 (function remoteModule(){
   'use strict';
   const tag = 'sony-dn1080-remote';
@@ -72,9 +72,15 @@ button:hover{background:#ffffff1c}#reset{background:none;border:none;color:#afbb
   };
   const svg = id => `<svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">${icons[id]}</svg>`;
   const key = (op, text, label, cls='') => `<button type="button" data-op="${op}" aria-label="${label}" title="${label}" class="${cls}">${text}</button>`;
-  const number = x => x !== '' && x != null && Number.isFinite(+x);
+  const number = x => (typeof x==='number'||(typeof x==='string'&&/^[+-]?\d+(\.\d+)?$/.test(x)))&&Number.isFinite(+x);
   const db = x => number(x) ? `${+x > 0 ? '+' : ''}${Number(x).toFixed(1)}` : '—';
-  const ok = s => !!s && !['unavailable','unknown'].includes(s.state);
+  const ok = s => typeof s?.state==='string'&&s.state.trim()!==''&&!['unavailable','unknown'].includes(s.state)&&s.attributes?.restored!==true;
+  const supported = (device,flag) => {
+    const mask=device?.attributes?.supported_features;
+    return ok(device)&&Number.isSafeInteger(mask)&&mask>=0&&mask<=0xffffffff&&!!(mask&flag);
+  };
+  const transportFlags={prev:16,next:32,stop:4096};
+  const canPlay=(player,cmd)=>supported(player,cmd==='play'?(player?.state==='playing'?1:16384):transportFlags[cmd]);
   const panelFields=['2CH STEREO','MULTI ST.','DIRECT','A.F.D.','DOLBY SURR','NEURAL:X','FRONT SUR.','A. ENHANCER'];
   // One byte per column, low bit at the top. Draw all lit pixels as a single path.
   const dots={
@@ -399,28 +405,39 @@ dialog p{font-size:13.5px;color:#c4cad0;margin:17px 0 10px}
         this.$('.phosphor').style.opacity=[1,.72,.48][this.brightness];
       });
       this.dialog = this.$('dialog');
-      this.dialog.addEventListener('close',()=>{ this.panel=null; this.confirming=null; this.fromAmp=false; });
+      this.dialog.addEventListener('close',()=>{
+        if(!this.dialog.open){this.panel=null;this.confirming=null;this.fromAmp=false;}
+      });
       this.shadowRoot.addEventListener('click',e=>{
         const button = e.target.closest('button[data-op]');
         if (!button || button.disabled) return;
         e.stopPropagation();
-        this.run(button.dataset.op).catch(err=>this.report(err.message||'Action failed'));
+        const session=this.session;
+        this.run(button.dataset.op).catch(err=>{
+          if(session===this.session)this.report(err?.message||'Action failed');
+        });
       });
     }
     static getStubConfig(){return {...defaults};}
     getCardSize(){return 16;}
     setConfig(c) {
-      this.cfg={...defaults,...c};
+      const cfg={...defaults,...c};
       for(const x of ['entity','jukebox']) {
-        if(x==='jukebox'&&!this.cfg[x])continue;
-        if(typeof this.cfg[x]!=='string'||!/^media_player\.\w+$/.test(this.cfg[x])) throw Error(`Invalid ${x}`);
+        if(x==='jukebox'&&cfg[x]==='')continue;
+        if(typeof cfg[x]!=='string'||!/^media_player\.[a-z0-9_]+$/.test(cfg[x])) throw Error(`Invalid ${x}`);
       }
+      if(typeof cfg.eq_host!=='string'||(cfg.eq_host&&(!/^(\d{1,3}\.){3}\d{1,3}$/.test(cfg.eq_host)||cfg.eq_host.split('.').some(s=>+s>255||String(+s)!==s))))throw Error('Use an IPv4 address for eq_host');
       for(const x of ['lights','tvs']) {
-        const pattern=x==='lights'?/^light\.\w+$/:/^media_player\.\w+$/;
-        if(!Array.isArray(this.cfg[x])||this.cfg[x].some(id=>typeof id!=='string'||!pattern.test(id))) throw Error('Invalid '+x);
+        const pattern=x==='lights'?/^light\.[a-z0-9_]+$/:/^media_player\.[a-z0-9_]+$/;
+        if(!Array.isArray(cfg[x])||cfg[x].some(id=>typeof id!=='string'||!pattern.test(id))) throw Error('Invalid '+x);
       }
-      this.ids=[this.cfg.entity,...this.cfg.tvs,...this.cfg.lights];
-      if(new Set(this.ids).size!==this.ids.length)throw Error('Use each room device only once');
+      const ids=[cfg.entity,...cfg.tvs,...cfg.lights];
+      if(new Set(ids).size!==ids.length)throw Error('Use each room device only once');
+      // A confirmation must never survive a switch to a different receiver.
+      if(this.dialog.open)this.dialog.close();
+      this.confirming=null;this.fromAmp=false;this.panel=null;
+      this.invalidate();
+      this.cfg=cfg;this.ids=ids;
       this.names=['Receiver',...this.cfg.tvs.map((_,i)=>'TV '+(i+1)),...this.cfg.lights.map((_,i)=>'Light '+(i+1))];
       this.$('.all').style.visibility=this.ids.length>1?'visible':'hidden';
       this.$('.transport').style.display=this.cfg.jukebox?'grid':'none';
@@ -430,43 +447,80 @@ dialog p{font-size:13.5px;color:#c4cad0;margin:17px 0 10px}
       this.displayPage=0;
       if (this.home) this.hass=this.home;
     }
+    invalidate(){
+      // A reply from a previous receiver or connection cannot authorize another call.
+      this.session={};
+      this.adjusting=this.writing=this.recalling=this.starting=this.changing=this.powering=false;
+      this.confirming=this.cursor=null;
+      clearTimeout(this.timer);clearTimeout(this.clearNotice);
+      this.$('#notice').textContent=this.$('#feedback').textContent='';
+    }
+    scanLevels(){
+      const states=this.home.states;
+      this.checked=Date.now();
+      const found=this.cfg.eq_host?Object.keys(states).filter(id=>id.startsWith('number.')&&states[id]?.attributes?.sony_host===this.cfg.eq_host):[];
+      this.eqIDs=levels.map(([target])=>{
+        const matches=found.filter(id=>states[id].attributes.sony_target===target);
+        return matches.length===1?matches[0]:null;
+      });
+    }
     set hass(ha) {
-      this.home=ha;
+      this.home=ha?.states?ha:{states:{},connected:false};
       if(!this.cfg) return;
-      const states=ha.states;
-      if(!this.eqIDs || this.eqIDs.some((id,i)=>id && (states[id]?.attributes.sony_target!==levels[i][0]||states[id].attributes.sony_host!==this.cfg.eq_host)) ||
-        (this.eqIDs.includes(null) && Date.now()-this.checked>5000)) {
-        this.checked=Date.now();
-        const found=this.cfg.eq_host?Object.keys(states).filter(id=>id.startsWith('number.') && states[id].attributes.sony_host===this.cfg.eq_host):[];
-        this.eqIDs=levels.map(([target])=>found.find(id=>states[id].attributes.sony_target===target)||null);
-      }
+      const states=this.home.states;
+      if((this.wasConnected&&!this.connected)||(this.wasOn&&!this.on))this.invalidate();
+      const reconnect=this.connected&&!this.wasConnected;
+      this.wasConnected=this.connected;this.wasOn=this.on;
+      if(reconnect||!this.eqIDs || this.eqIDs.some((id,i)=>id && (states[id]?.attributes?.sony_target!==levels[i][0]||states[id]?.attributes?.sony_host!==this.cfg.eq_host)) ||
+        (this.cfg.eq_host && Date.now()-this.checked>5000))this.scanLevels();
       const next=[...this.ids,this.cfg.jukebox,...this.eqIDs].map(id=>states[id]);
+      next.push(this.connected,this.on);
       if(this.last && this.last.every((v,i)=>v===next[i]))return;
       this.last=next;
       this.paint();
     }
-    get receiver(){return this.home?.states[this.cfg.entity];}
-    get on(){return ok(this.receiver)&&!['standby','off'].includes(this.receiver.state);}
+    get connected(){return this.home?.connected!==false&&typeof this.home?.callService==='function';}
+    get receiver(){return this.connected?this.home.states[this.cfg.entity]:undefined;}
+    get on(){return ok(this.receiver)&&['on','idle','playing','paused','buffering'].includes(this.receiver.state);}
+    get canPower(){return this.on||(ok(this.receiver)&&['off','standby'].includes(this.receiver.state));}
+    get jukebox(){return this.connected&&this.cfg.jukebox?this.home.states[this.cfg.jukebox]:undefined;}
     get attrs(){return this.receiver?.attributes||{};}
-    get extra(){return this.eqIDs.map(id=>this.home.states[id]).find(s=>s?.attributes.sony_power==='active')?.attributes||{};}
-    get inputs(){return sources.filter(s=>this.attrs.source_list?.includes(s));}
-    get fields(){return modes.filter(s=>this.attrs.sound_mode_list?.includes(s));}
+    get extra(){
+      if(!this.on)return {};
+      const active=this.eqIDs.map(id=>id&&this.home.states[id]).filter(s=>ok(s)&&s.attributes?.sony_power==='active');
+      // A coordinator update may reach the eight entities in separate HA events.
+      return (active.find(s=>s.attributes.sony_pure_direct==='on')||active[0])?.attributes||{};
+    }
+    get inputs(){return Array.isArray(this.attrs.source_list)?sources.filter(s=>this.attrs.source_list.includes(s)):[];}
+    get fields(){return Array.isArray(this.attrs.sound_mode_list)?modes.filter(s=>this.attrs.sound_mode_list.includes(s)):[];}
     get vol(){
       const v=this.attrs.volume_level;
-      return number(v)&&v>=0&&v<=1 ? String(Math.round(v*55)).padStart(2,'0') : '—';
+      return Number.isFinite(v)&&v>=0&&v<=1 ? String(Math.round(v*55)).padStart(2,'0') : '—';
+    }
+    canAdjust(cmd){
+      if(!this.on||this.adjusting)return false;
+      if(cmd==='mute')return typeof this.attrs.is_volume_muted==='boolean';
+      return this.vol!=='—'&&(cmd==='louder'?+this.vol<55:+this.vol>0);
+    }
+    readLevel(i){
+      const id=this.eqIDs[i], n=this.home.states[id], a=n?.attributes;
+      if(!id||!this.on||!ok(n)||n.entity_id!==id||!number(n.state)||a?.sony_power!=='active'||
+         a.sony_host!==this.cfg.eq_host||a.sony_target!==levels[i]?.[0]||
+         (i<4&&(a.sony_pure_direct!=='off'||this.extra.sony_pure_direct==='on')))return null;
+      const {min,max,step}=a, value=+n.state;
+      if(!Number.isFinite(min)||!Number.isFinite(max)||min>=max||min< -10||max>10||
+         step!==(i<4?1:.5)||min%step||max%step||value<min||value>max||value%step)return null;
+      return {id,min,max,step,value};
     }
     paintFaceplate(){
       const a=this.attrs, on=this.on, extra=this.extra;
-      const state=on?'on':ok(this.receiver)?'standby':'offline';
+      const state=on?'on':this.canPower?'standby':'offline';
       const pure=on&&extra.sony_pure_direct==='on';
       const processing=on&&extra.sony_pure_direct==='off';
-      const tone=processing&&this.eqIDs.slice(0,4).some(id=>{
-        const n=this.home.states[id];
-        return ok(n)&&number(n.state)&&+n.state!==0;
-      });
-      const field=pure?'PURE.DIRECT':a.sound_mode||'';
-      const vol=!on?'—':a.is_volume_muted?'MUTING':this.vol;
-      const input=a.source==='Bluetooth Audio'?'BLUETOOTH':a.source||'MAIN ZONE';
+      const tone=processing&&[0,1,2,3].some(i=>!!this.readLevel(i)?.value);
+      const field=pure?'PURE.DIRECT':typeof a.sound_mode==='string'?a.sound_mode:'';
+      const vol=!on?'—':a.is_volume_muted===true?'MUTING':this.vol;
+      const input=a.source==='Bluetooth Audio'?'BLUETOOTH':typeof a.source==='string'&&a.source?a.source:'MAIN ZONE';
       const pages=[input,panelFields[modes.indexOf(field)]||field||'--',vol==='MUTING'?vol:'VOL '+(vol==='—'?'--':vol)];
       const amp=this.$('#amp');
       amp.dataset.state=state;
@@ -482,11 +536,15 @@ dialog p{font-size:13.5px;color:#c4cad0;margin:17px 0 10px}
     }
     paint(){
       if(!this.cfg||!this.home||!this.eqIDs)return;
-      const a=this.attrs,on=this.on, muted=a.is_volume_muted, player=this.home.states[this.cfg.jukebox];
-      if(!on) this.cursor=null;
+      const a=this.attrs,on=this.on, muted=a.is_volume_muted===true, player=this.jukebox;
+      if(this.cursor&&!(this.cursor.kind==='input'?this.inputs:this.fields).includes(this.cursor.value))this.cursor=null;
+      if(!on){
+        this.cursor=null;
+        if(this.panel==='preset'&&this.dialog.open){this.confirming=null;this.dialog.close();}
+      }
       this.paintFaceplate();
       this.$('main').classList.toggle('live',on);
-      this.$('#source').textContent=this.cursor?.value||(on?a.source||'MAIN ZONE':ok(this.receiver)?'STANDBY':'OFFLINE');
+      this.$('#source').textContent=this.cursor?.value||(on?a.source||'MAIN ZONE':this.canPower?'STANDBY':'OFFLINE');
       this.$('#field').textContent=this.cursor?(this.cursor.kind==='mode'?'FIELD':'INPUT')+' · PRESS CENTER':on?a.sound_mode||'STR-DN1080':'STR-DN1080';
       this.$('#vol').textContent=!on?'—':muted?'MUT':this.vol;
       this.$('#queue').textContent=`JUKEBOX · ${player?.state==='playing'?'PLAYING':player?.state==='paused'?'PAUSED':ok(player)?'READY':'OFFLINE'}`;
@@ -494,17 +552,16 @@ dialog p{font-size:13.5px;color:#c4cad0;margin:17px 0 10px}
         const [cmd,k]=b.dataset.op.split(':');
         let enabled=on,active=false;
         switch(cmd) {
-          case 'power':enabled=ok(this.receiver);active=on; break;
-          case 'room':enabled=this.ids.length>1;break;
+          case 'power':enabled=this.canPower&&!this.powering&&!this.starting;active=on; break;
+          case 'room':enabled=this.connected&&this.ids.length>1&&!this.starting&&!this.powering;break;
           case 'display': case 'home': case 'back': case 'amp': case 'eq': case 'levels':case 'options': enabled=true; break;
           case 'input': enabled=on&&this.inputs.includes(sources[k]); active=on&&a.source===sources[k]; break;
           case 'mode': enabled=on&&this.fields.includes(modes[k]); active=on&&a.sound_mode===modes[k]; break;
           case 'stereo': enabled=on&&this.fields.includes(modes[a.sound_mode===modes[1]?0:1]);active=on&&modes.slice(0,2).includes(a.sound_mode);break;
-          case 'louder':case 'quieter':enabled=on&&this.vol!=='—'&&(cmd==='louder'?+this.vol<55:+this.vol>0);break;
-          case 'mute':enabled=on&&typeof muted==='boolean';active=on&&muted;break;
+          case 'louder':case 'quieter':enabled=this.canAdjust(cmd);break;
+          case 'mute':enabled=this.canAdjust(cmd);active=on&&muted===true;break;
           case 'prev':case 'next':case 'play':case 'stop':{
-            const flag={prev:16,next:32,stop:4096,play:player?.state==='playing'?1:16384}[cmd];
-            enabled=ok(player)&&!!(player.attributes.supported_features&flag);
+            enabled=canPlay(player,cmd);
           }
         }
         b.disabled=!enabled;
@@ -556,29 +613,30 @@ dialog p{font-size:13.5px;color:#c4cad0;margin:17px 0 10px}
       if(['eq','levels'].includes(this.panel)){
         const isEQ=this.panel==='eq';
         for(const row of this.shadowRoot.querySelectorAll('.adjust')){
-          const n=this.home.states[this.eqIDs[+row.dataset.index]];
-          const valid=on&&ok(n)&&number(n.state)&&!(isEQ&&extra.sony_pure_direct==='on');
-          const {min,max,step}=n?.attributes||{};
-          const v=valid?+n.state:0;
+          const reading=this.readLevel(+row.dataset.index);
+          const valid=!!reading;
+          const {min,max,step,value:v=0}=reading||{};
           row.querySelector('b').textContent=valid?db(v)+' dB':'—';
           row.querySelector('i').style.setProperty('--pos',valid?`${(v+10)*5}%`:'50%');
           row.classList.toggle('inactive',!valid);
           const buttons=row.querySelectorAll('button');
-          buttons[0].disabled=!valid||this.writing||!(v-step>=min);
-          buttons[1].disabled=!valid||this.writing||!(v+step<=max);
+          buttons[0].disabled=!valid||this.writing||this.changing||!(v-step>=min);
+          buttons[1].disabled=!valid||this.writing||this.changing||!(v+step<=max);
         }
-        this.$('#info').textContent=this.eqIDs.every(id=>!id)?'Add the Sony STR-DN1080 EQ integration to enable these controls.':!on?'Turn on the receiver to make adjustments.':isEQ&&extra.sony_pure_direct==='on'?'Turn off Pure Direct in Options to use the EQ.':!extra.sony_power?'Waiting for the receiver to report its levels.':'Each press changes one setting on the receiver.';
+        this.$('#info').textContent=this.eqIDs.every(id=>!id)?'Add the receiver IP in the Sony STR-DN1080 Remote integration and set eq_host on the card.':!on?'Turn on the receiver to make adjustments.':isEQ&&extra.sony_pure_direct==='on'?'Turn off Pure Direct in Options to use the EQ.':!extra.sony_power?'Waiting for the receiver to report its levels.':'Each press changes one setting on the receiver.';
       } else if(this.panel==='menu'||this.panel==='options'){
         for(const b of this.shadowRoot.querySelectorAll('#inside button')){
           const [op,k]=b.dataset.op.split(':');
-          b.disabled=!on||(op==='mode'&&!this.fields.includes(modes[k]))||(op==='optimizer'&&extra.sony_pure_direct==='on');
+          b.disabled=op!=='amp'&&(!on||(op==='mode'&&!this.fields.includes(modes[k]))||(op==='optimizer'&&extra.sony_pure_direct==='on')||(['pure','optimizer'].includes(op)&&(this.writing||this.changing)));
           b.classList.toggle('chosen',on&&({mode:this.attrs.sound_mode===modes[k],pure:extra.sony_pure_direct===k,optimizer:extra.sony_optimizer===k}[op]||false));
         }
-        if(this.panel==='options')this.$('#info').textContent=!on?'Receiver in standby':!extra.sony_power?'Status requires Sony STR-DN1080 EQ.':'';
+        if(this.panel==='options')this.$('#info').textContent=!on?'Receiver unavailable or in standby':!extra.sony_power?'Status requires an EQ-enabled receiver entry and eq_host.':'';
       } else if(this.panel==='home'){
-        this.ids.forEach((id,i)=>{this.$('#room'+i).textContent=this.home.states[id]?.state||'unavailable';});
+        this.ids.forEach((id,i)=>{this.$('#room'+i).textContent=!this.connected?'offline':this.home.states[id]?.state||'unavailable';});
+        const start=this.$('#inside [data-op=room]');
+        if(start)start.disabled=!this.connected||this.starting||this.powering;
       } else if(this.panel==='display'){
-        [on&&this.attrs.source,on&&this.attrs.sound_mode,on&&(this.attrs.is_volume_muted?'Muted':this.vol+' / 55'),on&&extra.sony_optimizer,on&&extra.sony_pure_direct,this.home.states[this.cfg.jukebox]?.state]
+        [on&&this.attrs.source,on&&this.attrs.sound_mode,on&&(this.attrs.is_volume_muted===true?'Muted':this.vol+' / 55'),on&&extra.sony_optimizer,on&&extra.sony_pure_direct,this.jukebox?.state]
           .forEach((v,i)=>{this.$('#detail'+i).textContent=v||'—';});
       } else if(this.panel==='preset'){this.$('[data-op=confirm]').disabled=!on||!!this.recalling;}
     }
@@ -592,30 +650,46 @@ dialog p{font-size:13.5px;color:#c4cad0;margin:17px 0 10px}
     }
     call(domain,service,id,data={}) {
       if(!id)throw Error('Missing Home Assistant entity');
+      if(!this.connected||!this.isConnected)throw Error('Home Assistant is disconnected.');
       return this.home.callService(domain,service,data,{entity_id:id});
     }
     async run(op) {
-      const [cmd,k]=op.split(':');
+      if(!this.cfg||!this.home||!this.isConnected||typeof op!=='string')return;
+      const [cmd,k,...unexpected]=op.split(':');
+      if(unexpected.length)return;
+      const session=this.session;
       const player=(service,data)=>this.call('media_player',service,this.cfg.entity,data);
       const sound=(name,value)=>this.call('songpal','set_sound_setting',this.cfg.entity,{name,value});
-      if(cmd==='close'){this.dialog.close();return;}
+      if(cmd==='close'){this.confirming=null;this.dialog.close();return;}
       if(cmd==='room'){
-        if(this.starting||this.ids.length<2)return;
+        if(this.starting||this.powering||this.ids.length<2||!this.connected)return;
         this.starting=true;
         this.openPanel('home');
         this.report('Starting the room…');
         try{
-          const results=await Promise.allSettled(this.ids.map(id=>this.call(id.split('.')[0],'turn_on',id)));
+          const results=await Promise.allSettled(this.ids.map(async id=>{
+            if(session===this.session)await this.call(id.split('.')[0],'turn_on',id);
+          }));
+          if(session!==this.session)return;
           const errors=this.names.filter((_,i)=>results[i].status==='rejected');
           this.report(errors.length?'Command failed for '+errors.join(', '):'Power commands sent. Status updates above.');
-        }finally{this.starting=false;}
+        }finally{if(session===this.session){this.starting=false;this.paint();}}
         return;
       }
       if(cmd==='jump'&&this.panel==='amp'&&Object.hasOwn(ampPages,k))return this.openPanel(k);
+      if(cmd==='preset'&&(!this.on||this.recalling||!/^[0-4]$/.test(k)))return;
       if(['levels','eq','display','home','amp','options','preset'].includes(cmd))return this.openPanel(cmd,k);
       if(cmd==='back'){if(this.cursor)this.cancelCursor();else this.report('Use the arrows to browse, then press the center.');return;}
-      if(cmd==='power'&&ok(this.receiver))return player(this.on?'turn_off':'turn_on');
+      if(!this.connected)return;
+      if(cmd==='power'){
+        if(!this.canPower||this.powering||this.starting)return;
+        this.powering=true;this.paint();
+        try{await player(this.on?'turn_off':'turn_on');}
+        finally{if(session===this.session){this.powering=false;this.paint();}}
+        return;
+      }
       if(['prev','next','play','stop'].includes(cmd)){
+        if(!canPlay(this.jukebox,cmd))return;
         return this.call('media_player',{prev:'media_previous_track',next:'media_next_track',play:'media_play_pause',stop:'media_stop'}[cmd],this.cfg.jukebox);
       }
       if(!this.on)throw Error('Turn on the receiver first.');
@@ -624,7 +698,8 @@ dialog p{font-size:13.5px;color:#c4cad0;margin:17px 0 10px}
         if(!list.length)return;
         const current=this.cursor?.kind===kind?this.cursor.value:input?this.attrs.source:this.attrs.sound_mode;
         const d=['up','left'].includes(cmd)?-1:1;
-        this.cursor={kind,value:list[(list.indexOf(current)+d+list.length)%list.length]};
+        const pos=list.indexOf(current);
+        this.cursor={kind,value:list[pos<0?(d<0?list.length-1:0):(pos+d+list.length)%list.length]};
         clearTimeout(this.timer);this.timer=setTimeout(()=>this.cancelCursor(),10000);
         this.paint();return;
       }
@@ -640,35 +715,63 @@ dialog p{font-size:13.5px;color:#c4cad0;margin:17px 0 10px}
         return player('select_sound_mode',{sound_mode:modes[k]});
       }
       if(cmd==='stereo')return this.run(this.attrs.sound_mode===modes[1]?'mode:0':'mode:1');
-      if(cmd==='mute'&&typeof this.attrs.is_volume_muted==='boolean')return player('volume_mute',{is_volume_muted:!this.attrs.is_volume_muted});
-      if(['louder','quieter'].includes(cmd)&&this.vol!=='—')return player(cmd==='louder'?'volume_up':'volume_down');
+      if(['mute','louder','quieter'].includes(cmd)&&this.canAdjust(cmd)){
+        this.adjusting=true;this.paint();
+        try{
+          if(cmd==='mute')await player('volume_mute',{is_volume_muted:!this.attrs.is_volume_muted});
+          else await player(cmd==='louder'?'volume_up':'volume_down');
+        }finally{if(session===this.session){this.adjusting=false;this.paint();}}
+        return;
+      }
       if(cmd==='confirm'&&this.panel==='preset'&&this.dialog.open&&!this.recalling){
         const slot=this.confirming;
+        if(!Number.isInteger(slot)||slot<0||slot>=presets.length)return;
         this.recalling=true;this.updatePanel();
         try{
           await sound('sceneSelection',['movie','music','party','night','off'][slot]);
+          if(session!==this.session)return;
           if(this.panel==='preset')this.dialog.close();
           this.report(presets[slot]+' request sent');
-        }finally{this.recalling=false;this.paint();}
+        }finally{if(session===this.session){this.recalling=false;this.paint();}}
         return;
       }
       if(cmd==='optimizer'||cmd==='pure'){
-        await sound(cmd==='pure'?'pureDirect':'optimizer',k);
-        this.report('Request sent. Allow a moment for status to refresh.');
-        if(this.eqIDs[4])await this.call('homeassistant','update_entity',this.eqIDs[4]);
+        if(this.changing||this.writing||this.panel!=='options'||!this.dialog.open)return;
+        if(!(cmd==='pure'?['on','off']:['normal','low','off']).includes(k))return;
+        this.scanLevels();
+        if(cmd==='optimizer'&&this.extra.sony_pure_direct==='on')return;
+        const target=this.eqIDs.find(id=>id&&ok(this.home.states[id]));
+        this.changing=true;this.paint();
+        try{
+          await sound(cmd==='pure'?'pureDirect':'optimizer',k);
+          if(session!==this.session||!this.on)return;
+          this.report('Request sent. Allow a moment for status to refresh.');
+          if(!target)return;
+          this.scanLevels();
+          if(this.eqIDs.includes(target)&&ok(this.home.states[target])){
+            try{await this.call('homeassistant','update_entity',target);}
+            catch{if(session===this.session)this.report('Setting sent. Waiting for the next status update.');}
+          }
+        }finally{if(session===this.session){this.changing=false;this.paint();}}
         return;
       }
-      if(['less','more'].includes(cmd)&&!this.writing){
-        const id=this.eqIDs[k],n=this.home.states[id];
-        if(!ok(n)||!number(n.state))throw Error('Setting unavailable');
-        const {min,max,step}=n.attributes, value=+n.state+(cmd==='less'?-step:+step);
+      if(['less','more'].includes(cmd)&&!this.writing&&!this.changing){
+        if(!/^[0-7]$/.test(k)||this.panel!==(k<4?'eq':'levels')||!this.dialog.open)return;
+        // Never rely on the discovery cache for a write. Cancel if the entity
+        // vanished, was replaced, or gained a second match since the last paint.
+        const previous=this.eqIDs[+k];
+        this.scanLevels();
+        const reading=this.readLevel(+k);
+        if(!reading||reading.id!==previous){this.paint();throw Error('Setting unavailable');}
+        const {id,min,max,step}=reading, value=reading.value+(cmd==='less'?-step:+step);
         if(!(value>=min&&value<=max))throw Error('Outside receiver range');
         this.writing=true; this.paint();
         try{await this.call('number','set_value',id,{value});}
-        finally{this.writing=false;this.paint();}
+        finally{if(session===this.session){this.writing=false;this.paint();}}
       }
     }
-    disconnectedCallback(){clearTimeout(this.timer);clearTimeout(this.clearNotice);this.cursor=null;if(this.dialog.open)this.dialog.close();}
+    connectedCallback(){if(this.cfg&&this.home)this.hass=this.home;}
+    disconnectedCallback(){this.invalidate();this.last=null;if(this.dialog.open)this.dialog.close();}
   }
   customElements.define(tag,SonyRemote);
   window.customCards=window.customCards||[];

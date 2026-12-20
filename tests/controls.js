@@ -75,6 +75,165 @@
  test(volume()==='—','Invalid volume is blanked');
  set(cfg.entity,'on',{volume_level:undefined});render('Missing volume');
  test(volume()==='—','Missing volume is blanked');
+ const transportCount=calls.length;
+ for(const v of [NaN,Infinity,-Infinity,null,false,true,[],{},'',' ','0.1',1.0001]){
+   set(cfg.entity,'on',{volume_level:v});render('Malformed volume');
+   test(volume()==='—'&&at('louder').disabled&&at('quieter').disabled,'Reject invalid volume '+typeof v+' '+String(v));
+ }
+ for(let step=0;step<=55;step++){
+   set(cfg.entity,'on',{volume_level:step/55});render('Check scale');
+   if(volume()!==String(step).padStart(2,'0')||at('louder').disabled!==(step===55)||at('quieter').disabled!==(step===0))throw Error('Invalid volume step '+step);
+ }
+ test(calls.length===transportCount,'Whole 0–55 scale renders correctly without commands');
+ await card.run('louder');test(calls.length===transportCount,'Maximum volume cannot step up');
+ set(cfg.entity,'on',{volume_level:0,is_volume_muted:undefined});render('Minimum volume');
+ await card.run('quieter');await card.run('mute');
+ test(calls.length===transportCount&&at('mute').disabled,'Minimum level and unknown mute state are protected');
+ set(cfg.entity,'on',{volume_level:1/55,is_volume_muted:false});
+ const original={...states[cfg.entity].attributes};
+ set(cfg.entity,'on',{source_list:'BD/DVD',sound_mode_list:42,source:'<b>untrusted</b>',sound_mode:{}});render('Corrupt list');
+ test(at('input:0').disabled&&at('stereo').disabled&&at('mode:4').disabled,'Reject malformed source and field lists');
+ test(panel('source').textContent==='<b>untrusted</b>'&&!panel('source').children.length,'Device text remains plain text');
+ set(cfg.entity,'on',original);render('Recovered');
+ await press('right');
+ set(cfg.entity,'on',{source_list:[original.source]});render('Sources changed');
+ test(!card.cursor&&panel('source').textContent===original.source,'A removed source cancels a pending arrow selection');
+ await press('enter');await close();
+ test(calls.length===transportCount,'Center cannot apply a withdrawn source');
+ set(cfg.entity,'on',original);render('Source list restored');
+ const playerBefore=states[cfg.jukebox];
+ for(const mask of [-1,0xffffffff+2,NaN,1.5,'4096',false]){
+   set(cfg.jukebox,'playing',{supported_features:mask});render('Invalid player capabilities');
+   for(const key of ['play','prev','next','stop']){
+     if(!at(key).disabled)throw Error('Enabled transport '+key+' for '+String(mask));
+     await card.run(key);
+   }
+ }
+ test(calls.length===transportCount,'Malformed feature masks never send playback commands');
+ states[cfg.jukebox]=playerBefore;
+ set(cfg.entity,'on',{restored:true});render('Restored receiver');
+ await card.run('power');
+ test(blank('offline')&&at('power').disabled&&calls.length===transportCount,'An HA restored placeholder cannot toggle receiver power');
+ set(cfg.entity,'on',{restored:false,is_volume_muted:'false'});render('Invalid mute state');
+ test(at('mute').disabled&&volume()==='01','Text is not a valid mute flag');
+ set(cfg.entity,'on',original);render('Recovered');
+ await press('preset:1');
+ card.hass={states,callService,connected:false};
+ test(blank('offline')&&!card.dialog.open&&at('mute').disabled&&at('play').disabled&&at('room').disabled,'Disconnect clears status and cancels a pending preset');
+ await press('display');
+ test(panel('detail5').textContent==='—'&&panel('queue').textContent.includes('OFFLINE'),'Disconnected status never shows cached playback');
+ await close();
+ for(const op of ['power','louder','mute','room','prev','play','stop','next','input:0','mode:0','pure:on','optimizer:low','confirm'])await card.run(op);
+ test(calls.length===transportCount,'Disconnected actions cannot dispatch service calls');
+ card.hass={states,callService,connected:true};
+ await card.run('confirm');
+ test(line()===original.source&&calls.length===transportCount,'Reconnect cannot recall a stale preset');
+ await press('preset:1');card.setConfig(cfg);await card.run('confirm');
+ test(!card.dialog.open&&calls.length===transportCount,'Changing card configuration invalidates confirmation');
+ for(const [key,bad] of Object.entries({entity:'switch.wrong',jukebox:[],tvs:['media_player.demo_receiver'],lights:['switch.light'],eq_host:'999.1.2.3'})){
+   let threw=false;
+   try{card.setConfig({...cfg,[key]:bad});}catch(e){threw=true;}
+   test(threw&&card.cfg.entity===cfg.entity&&card.ids.length===5,'Invalid '+key+' cannot replace working configuration');
+ }
+ const level=states['number.sony_0'];
+ await press('eq');
+ for(const [prop,value] of [['min',-11],['max',11],['step',0],['step','1'],['step',.5],['sony_power','standby'],['sony_pure_direct',null]]){
+   set('number.sony_0',level.state,{[prop]:value});render('Validate EQ metadata');
+   // render() supplies demo power and Pure Direct for the usual control tests.
+   set('number.sony_0',level.state,{[prop]:value});card.hass={states,callService};
+   test(at('less:0').disabled&&at('more:0').disabled,'Unsafe EQ metadata '+prop+' '+value+' blocks adjustment');
+   states['number.sony_0']=level;
+ }
+ set('number.sony_0','0.25');render('Unaligned reading');
+ test(at('less:0').disabled&&at('more:0').disabled,'Invalid tone increment cannot be sent');
+ states['number.sony_0']=level;
+ render('Valid level before a duplicate arrives');
+ test(!at('less:0').disabled&&!at('more:0').disabled,'Valid reading re-enables adjustments before the duplicate test');
+ // Insert a new matching number between the last rendered state and the click.
+ states['number.duplicate']={...level,entity_id:'number.duplicate'};
+ card.checked=Date.now();
+ await press('less:0');
+ test(calls.length===transportCount,'Duplicate appearing inside the discovery cache window prevents a write');
+ test(at('less:0').disabled&&at('more:0').disabled,'Ambiguous EQ targets fail closed');
+ delete states['number.duplicate'];card.checked=0;render('Unique again');
+ test(!at('less:0').disabled,'Valid EQ readings recover after a duplicate disappears');
+ set('number.sony_0','0',{sony_host:'192.0.2.46'});render('Alternate receiver');
+ test(at('less:0').disabled&&at('more:0').disabled,'A different receiver cannot capture a tone adjustment');
+ states['number.sony_0']=level;card.checked=0;render('Receiver restored');
+ set('number.sony_6','0',{sony_pure_direct:'on'});card.hass={states,callService};
+ test(at('less:0').disabled&&lit('ampPure'),'Partial Pure Direct update blocks stale EQ edits');
+ render('Direct off');
+ set('number.sony_0',level.state,{restored:true});card.hass={states,callService};
+ test(at('less:0').disabled,'A restored EQ placeholder is not writable');
+ states['number.sony_0']=level;render('Restored receiver');await close();
+ await card.run('less:0');await card.run('more:4');
+ await press('options');await card.run('optimizer:bad');await card.run('pure:0');
+ test(calls.length===transportCount,'Closed dialogs and invalid sound options cannot send settings');
+ const held=[];
+ const delayService=(domain,service,data,target)=>new Promise(resolve=>held.push({domain,service,data,target,resolve}));
+ card.hass={states,callService:delayService};
+ const changing=card.run('pure:on');
+ await card.run('optimizer:low');await card.run('pure:off');
+ test(held.length===1&&held[0].domain==='songpal'&&held[0].service==='set_sound_setting'&&held[0].target.entity_id===cfg.entity&&held[0].data.value==='on'&&at('pure:off').disabled,'Exactly one sound option is sent during an outstanding request');
+ card.hass={states,callService,connected:false};card.hass={states,callService};
+ held[0].resolve();await changing;
+ test(calls.length===transportCount&&!at('pure:off').disabled,'A late response cannot refresh an entity after reconnect');
+ card.hass={states,callService:delayService};
+ const oldSetting=card.run('optimizer:normal');
+ card.setConfig({...cfg,entity:'media_player.changed_receiver'});
+ card.hass={states,callService};
+ held[1].resolve();await oldSetting;
+ test(!card.dialog.open&&calls.length===transportCount&&!panel('notice').textContent,'Old sound requests cannot refresh or report against a new receiver');
+ card.setConfig(cfg);render('Receiver back');
+ const refreshCalls=[];
+ card.hass={states,callService:async(d,s,data,target)=>{
+   refreshCalls.push([d,s,target.entity_id]);
+   if(s==='update_entity')throw Error('Refresh failed');
+ }};
+ await press('options');await press('optimizer:low');
+ test(JSON.stringify(refreshCalls)===JSON.stringify([['songpal','set_sound_setting',cfg.entity],['homeassistant','update_entity','number.sony_0']])&&panel('feedback').textContent.includes('Setting sent'),'Refresh failure does not retry a successfully sent setting');
+ await close();render('Recover');
+ card.hass={states,callService:delayService};
+ const toggling=card.run('power');await card.run('power');await card.run('room');
+ test(held.length===3&&held[2].service==='turn_off'&&at('power').disabled&&at('room').disabled,'Pending power suppresses a double toggle and conflicting All On');
+ held[2].resolve();await toggling;
+ const starting=card.run('room');await card.run('room');await card.run('power');
+ const batch=held.slice(3);
+ test(batch.length===parts.length&&batch.every((c,i)=>c.target.entity_id===parts[i]&&c.service==='turn_on'&&c.domain===parts[i].split('.')[0]),'A pending room start sends each targeted power command only once');
+ card.setConfig({entity:cfg.entity});batch.forEach(c=>c.resolve());await starting;
+ test(!card.dialog.open&&!panel('notice').textContent&&calls.length===transportCount,'Delayed room results cannot overwrite another configuration');
+ card.setConfig(cfg);render('Reconfigure');
+ const failedRoom=[];
+ card.hass={states,callService:(d,s,data,target)=>{
+   failedRoom.push(target.entity_id);
+   if(target.entity_id===parts[1])throw Error('Failed display');
+ }};
+ await press('room');
+ test(failedRoom.join()===parts.join()&&panel('feedback').textContent.includes('TV 1')&&!at('room').disabled,'A synchronous room error identifies the one failed target and unlocks controls');
+ await close();render('Ready');
+ let release,waiting=0;
+ card.hass={states,callService:()=>{waiting++;return new Promise(done=>{release=done;});}};
+ const pending=card.run('louder');
+ test(at('quieter').disabled&&at('mute').disabled&&at('louder').disabled,'Volume controls lock while the action is pending');
+ const another=card.run('louder');
+ test(waiting===1,'Two simultaneous presses cause only one volume command');
+ release();await Promise.all([pending,another]);
+ test(!at('louder').disabled&&!at('quieter').disabled,'Volume controls unlock after the reply');
+ let rejected=0;
+ card.hass={states,callService:async()=>{rejected++;throw Error('Simulated network failure');}};
+ await press('mute');test(rejected===1&&!at('mute').disabled&&volume()==='01'&&panel('notice').textContent.includes('Simulated'),'A failed mute sends no retry or optimistic update');
+ await press('eq');await press('less:0');
+ test(rejected===2&&!at('less:0').disabled&&panel('feedback').textContent.includes('Simulated'),'A failed EQ edit unlocks without retry');
+ await close();render('Normal state');
+ const setBefore=calls.length;
+ await press('amp');await press('jump:options');set(cfg.entity,'off');render('Standby in submenu');
+ test(!panel('inside').querySelector('.amp-back').disabled&&at('pure:on').disabled,'Standby still allows navigation out of options');
+ await close();set(cfg.entity,'on');render('Return to active');
+ test(calls.length===setBefore,'Recovery and navigation leave the receiver untouched');
+ await local('displayMode');await local('displayMode');await press('mute');
+ test(line()==='MUTING','Large matrix shows mute on the volume page');
+ await press('mute');await local('displayMode');
+ test(line()===original.source,'Unmute returns to the correct input page');
  set(cfg.entity,'on',{volume_level:1/55});
  for(let i=0;i<8;i++)delete states['number.sony_'+i];
  render('No EQ installed');await press('eq');
