@@ -7,7 +7,7 @@ Control your STR-DN1080 from a dashboard handset with a live front-panel display
 | --- | --- |
 | [![Open Sony in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=davidpckl77&repository=home-assistant-sony-str-dn1080&category=integration) | [![Add Sony STR-DN1080 Remote to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=sony_dn1080) |
 
-**[2.0.1 prerelease](https://github.com/davidpckl77/home-assistant-sony-str-dn1080/releases/tag/2.0.1)** · Home Assistant 2026.11.0 or newer · [Offline demo](#try-it-offline) · [Manual installation](#manual-installation) · [Release notes](CHANGELOG.md)
+**[2.0.1 stable](https://github.com/davidpckl77/home-assistant-sony-str-dn1080/releases/tag/2.0.1)** · Home Assistant 2026.11.0 or newer · [Offline demo](#try-it-offline) · [Manual installation](#manual-installation) · [Release notes](CHANGELOG.md)
 
 The first button opens the repository for review. Select **Install** in your own Home Assistant. Use the second button after installation if setup doesn’t open automatically. If your browser asks for your Home Assistant address, enter the URL you normally use to open it.
 <!-- ha-marketplace:exclude-end -->
@@ -23,14 +23,14 @@ Download the [source archive](https://github.com/davidpckl77/home-assistant-sony
 ## Install with Marketplace
 
 1. In **Settings → Devices & services → Add integration**, set up [Sony Songpal](https://www.home-assistant.io/integrations/songpal/) for your receiver. Choose the Sony Songpal player if a Cast player also appears. In the **Entities** tab, open that media player and copy its entity ID.
-2. Open **Settings → Marketplace**. Review the community software notice. Adding a custom repository requires [connecting GitHub](https://www.home-assistant.io/integrations/marketplace/#connecting-github). This prerelease is distributed by link.
+2. Open **Settings → Marketplace**. Review the community software notice. Adding a custom repository requires [connecting GitHub](https://www.home-assistant.io/integrations/marketplace/#connecting-github). Use the link below if the remote is missing from search results.
 3. Use the Marketplace button above or select **Add from link**, paste the URL below and choose **Integration** if asked. The integration includes the dashboard card.
 
    ```text
    https://github.com/davidpckl77/home-assistant-sony-str-dn1080
    ```
 
-4. On the repository page, use **⋮ → Install another version** to select **2.0.1** if the normal install dialog doesn’t offer it. Enable **Include pre-releases** if you want future test updates. Review the version and select **Install**. If this version is missing, use [manual installation](#manual-installation).
+4. On the repository page, select **Install**. Review the version and confirm the installation. To choose **2.0.1** specifically, use **⋮ → Install another version**. If Marketplace cannot install it, follow the [manual installation](#manual-installation) instructions.
 5. Follow any restart prompt. If setup opens automatically, continue there. Otherwise use the second button above or the steps below. The card registers itself when the integration loads. Skip manual JavaScript resource registration.
 
 ## Set up the integration

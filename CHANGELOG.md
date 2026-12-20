@@ -1,6 +1,6 @@
 # Release notes
 
-## 2.0.1 · GitHub prerelease
+## 2.0.1 · Stable release
 
 - The Marketplace and setup buttons open the matching repository and configuration flow. [Install or migrate](README.md#install-with-marketplace) before adding the card.
 - Active EQ polls check the receiver identity. The client rechecks power and, for EQ, Pure Direct before sending a change.

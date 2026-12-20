@@ -1,6 +1,6 @@
 # Testing the Sony remote
 
-The **2.0.1 prerelease** passed 112 offline browser checks. The handset and receiver fit without overlap or horizontal overflow at widths of 320, 390, 710, 760, 1025 and 1440 CSS pixels. Run both Core tests on 2026.11.0 and 2026.12.2 by substituting the image tag below.
+The **2.0.1 stable release** passed 112 offline browser checks. The handset and receiver fit without overlap or horizontal overflow at widths of 320, 390, 710, 760, 1025 and 1440 CSS pixels. Run both Core tests on 2026.11.0 and 2026.12.2 by substituting the image tag below.
 
 ## Local checks
 
